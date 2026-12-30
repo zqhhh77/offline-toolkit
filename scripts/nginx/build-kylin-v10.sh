@@ -3,12 +3,14 @@ set -euo pipefail
 export LC_ALL=C
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
-version=1.31.10
+version=1.31.11
 name="nginx-${version}-kylin-v10-halberd-x86_64"
 prefix=/usr/local/nginx
 url="https://nginx.org/download/nginx-${version}.tar.gz"
-# Nginx 官网发布的 Sergey Kandaurov 公钥；更新源码版本时重新核对签名者。
-signer_fingerprint=D6786CE303D9A9022998DC6CC8464D549AF75C0A
+# Nginx 官网发布的 Roman Arutyunyan 公钥；更新源码版本时重新核对签名者。
+signer_fingerprint=43387825DDB1BB97EC36BA5D007C8D7C15D87369
+geoip2_commit=cbaa35461c62a99d2577e6bae3273492502d8769
+geoip2_url=https://github.com/leev/ngx_http_geoip2_module
 out=${1:?缺少输出目录}
 : "${BUILD_IMAGE:?缺少构建镜像标识}"
 : "${BUILD_COMMIT:?缺少构建提交标识}"
@@ -28,6 +30,7 @@ dnf install -y --enablerepo=powertools --setopt=install_weak_deps=False \
 # 仅构建容器需要 patchelf；目标服务器无需安装。
 dnf install -y epel-release
 dnf install -y --setopt=install_weak_deps=False patchelf
+dnf install -y --setopt=install_weak_deps=False git libmaxminddb-devel
 
 download() {
     curl --fail --silent --show-error --location --retry 3 --proto '=https' --proto-redir '=https' \
@@ -35,7 +38,7 @@ download() {
 }
 download source.tar.gz "$url"
 download source.tar.gz.asc "$url.asc"
-download signer.key https://nginx.org/keys/pluknet.key
+download signer.key https://nginx.org/keys/arut.key
 
 mkdir -m 0700 -- "$work/gnupg"
 gpg_cmd=(gpg --batch --no-options --homedir "$work/gnupg" --no-auto-key-retrieve)
@@ -51,6 +54,10 @@ fi
 source_sha256=$(sha256sum source.tar.gz)
 source_sha256=${source_sha256%% *}
 echo "Nginx 源码签名验证通过：$signer_fingerprint"
+
+git clone --quiet "$geoip2_url" ngx_http_geoip2_module
+git -C ngx_http_geoip2_module checkout --quiet "$geoip2_commit"
+[[ $(git -C ngx_http_geoip2_module rev-parse HEAD) == "$geoip2_commit" ]]
 
 tar -xzf source.tar.gz
 cd -- "nginx-$version"
@@ -71,6 +78,7 @@ options=(
     --with-http_auth_request_module --with-mail --with-mail_ssl_module
     --with-pcre-jit --with-stream --with-stream_ssl_module
     --with-stream_ssl_preread_module --with-debug
+    --add-module="$work/ngx_http_geoip2_module"
     '--with-cc-opt=-O2 -g -pipe -Wall -D_FORTIFY_SOURCE=2 -fstack-protector-strong'
     '--with-ld-opt=-Wl,-z,relro -Wl,-z,now'
 )
@@ -87,6 +95,7 @@ mv -- "$work/stage$prefix" "$bundle"
 mkdir -p -- "$bundle"/{lib,run,logs,tmp,licenses}
 install -m 0644 "$repo/configs/nginx/nginx.conf" "$bundle/conf/nginx.conf"
 install -m 0644 "$repo/docs/nginx-kylin-v10.md" "$bundle/README.md"
+install -m 0644 "$work/ngx_http_geoip2_module/LICENSE" "$bundle/licenses/ngx_http_geoip2_module-LICENSE"
 install -m 0644 LICENSE "$bundle/licenses/nginx-LICENSE"
 
 # 保留目标系统的 glibc 和加载器；其余 ELF 依赖按 SONAME 携带。
@@ -125,6 +134,7 @@ patchelf --force-rpath --set-rpath '$ORIGIN/../lib' "$nginx"
     printf 'target=Kylin Linux Advanced Server V10 (Halberd) x86_64\n'
     printf 'build_image=%s\ncommit=%s\nsource=%s\nsource_sha256=%s\nsource_signer_fingerprint=%s\n' \
         "$BUILD_IMAGE" "$BUILD_COMMIT" "$url" "$source_sha256" "$signer_fingerprint"
+    printf 'geoip2_module_source=%s\ngeoip2_module_commit=%s\n' "$geoip2_url" "$geoip2_commit"
     printf 'configure:'
     printf ' %q' "${options[@]}"
     printf '\n\nRPM packages in build environment:\n'
