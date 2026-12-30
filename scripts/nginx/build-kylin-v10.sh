@@ -58,6 +58,8 @@ echo "Nginx 源码签名验证通过：$signer_fingerprint"
 git clone --quiet "$geoip2_url" ngx_http_geoip2_module
 git -C ngx_http_geoip2_module checkout --quiet "$geoip2_commit"
 [[ $(git -C ngx_http_geoip2_module rev-parse HEAD) == "$geoip2_commit" ]]
+[[ -f ngx_http_geoip2_module/ngx_stream_geoip2_module.c ]]
+export GEOIP2_ADDON_DIR="$work/ngx_http_geoip2_module"
 
 tar -xzf source.tar.gz
 cd -- "nginx-$version"
@@ -79,6 +81,7 @@ options=(
     --with-pcre-jit --with-stream --with-stream_ssl_module
     --with-stream_ssl_preread_module --with-debug
     --add-module="$work/ngx_http_geoip2_module"
+    --add-module="$repo/configs/nginx/ngx_stream_geoip2_module"
     '--with-cc-opt=-O2 -g -pipe -Wall -D_FORTIFY_SOURCE=2 -fstack-protector-strong'
     '--with-ld-opt=-Wl,-z,relro -Wl,-z,now'
 )

@@ -1,0 +1,34 @@
+# 静态内置 leev/ngx_http_geoip2_module 的 Stream 版。
+# 上游 config 只在动态模式下添加 Stream 模块，这里补充静态构建入口。
+if [ -z "${GEOIP2_ADDON_DIR:-}" ] || [ ! -f "$GEOIP2_ADDON_DIR/ngx_stream_geoip2_module.c" ]; then
+    echo "$0: error: GEOIP2_ADDON_DIR must point to ngx_http_geoip2_module source" >&2
+    exit 1
+fi
+
+ngx_feature="MaxmindDB library"
+ngx_feature_name=
+ngx_feature_run=no
+ngx_feature_incs="#include <maxminddb.h>"
+ngx_feature_libs=-lmaxminddb
+ngx_feature_test="MMDB_s mmdb"
+. auto/feature
+
+ngx_addon_name="ngx_stream_geoip2_module"
+
+if [ "$ngx_found" = yes ]; then
+    if [ "$STREAM" != NO ]; then
+        ngx_module_type=STREAM
+        ngx_module_name="ngx_stream_geoip2_module"
+        ngx_module_incs=
+        ngx_module_deps=
+        ngx_module_srcs="$GEOIP2_ADDON_DIR/ngx_stream_geoip2_module.c"
+        ngx_module_libs="$ngx_feature_libs"
+        . auto/module
+    else
+        echo "$0: error: ngx_stream_geoip2_module requires --with-stream" >&2
+        exit 1
+    fi
+else
+    echo "$0: error: the geoip2 module requires the maxminddb library." >&2
+    exit 1
+fi

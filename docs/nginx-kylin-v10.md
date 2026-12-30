@@ -43,14 +43,20 @@ test "$(id -u "$service_user")" -gt 0 &&
 
 ## 与参考构建参数的差异
 
-采用独立目录布局和 PCRE2，IPv6 无需旧的 `--with-ipv6` 开关。当前构建选用的模块都直接编进 `sbin/nginx`，包括 XSLT、图像滤镜、Mail、Stream、Stream SSL、SSL Preread 和 GeoIP2。包内不提供独立的 Nginx 模块 `.so`，但仍需保留 `lib/` 下的运行库。
+采用独立目录布局和 PCRE2，IPv6 无需旧的 `--with-ipv6` 开关。当前构建选用的模块都直接编进 `sbin/nginx`，包括 XSLT、图像滤镜、Mail、Stream、Stream SSL、SSL Preread，以及 HTTP/Stream 两个 GeoIP2 模块。包内不提供独立的 Nginx 模块 `.so`，但仍需保留 `lib/` 下的运行库。
 
 在配置顶层写 `stream {}`（与 `http {}` 并列），在对应的 `stream` → `server` 中设置 `ssl_preread on;`，即可读取 TLS ClientHello 的 `$ssl_preread_protocol` 等变量，无需终止 TLS。
 
-GeoIP2 使用第三方模块 `leev/ngx_http_geoip2_module`（固定提交 `cbaa35461c62a99d2577e6bae3273492502d8769`），以 `--add-module` 静态编译进二进制。Nginx 官方 `configure` 没有 `--with-http_geoip2_module` 选项。模块运行需要 MaxMind `.mmdb` 数据库文件；**离线包不含数据库**，请从 MaxMind 获取需要的数据库并离线复制到服务器，例如：
+GeoIP2 使用第三方模块 `leev/ngx_http_geoip2_module`（固定提交 `cbaa35461c62a99d2577e6bae3273492502d8769`）。`ngx_http_geoip2_module` 和 `ngx_stream_geoip2_module` 均通过 `--add-module` 静态编译进二进制，无需 `load_module`。Nginx 官方 `configure` 没有 `--with-http_geoip2_module` 选项。模块运行需要 MaxMind `.mmdb` 数据库文件；**离线包不含数据库**，请从 MaxMind 获取需要的数据库并离线复制到服务器，例如：
 
 ```nginx
 http {
+    geoip2 /usr/local/nginx/conf/GeoLite2-Country.mmdb {
+        $geoip2_data_country_code country iso_code;
+    }
+}
+
+stream {
     geoip2 /usr/local/nginx/conf/GeoLite2-Country.mmdb {
         $geoip2_data_country_code country iso_code;
     }

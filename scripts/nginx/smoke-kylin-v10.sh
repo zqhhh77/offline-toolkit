@@ -13,6 +13,7 @@ cd /
 version=$("$default_dir/sbin/nginx" -v 2>&1)
 [[ $version == 'nginx version: nginx/1.31.11' ]]
 [[ $("$default_dir/sbin/nginx" -V 2>&1) == *ngx_http_geoip2_module* ]]
+[[ $("$default_dir/sbin/nginx" -V 2>&1) == *ngx_stream_geoip2_module* ]]
 [[ -f $default_dir/lib/libmaxminddb.so.0 ]]
 "$default_dir/sbin/nginx" -t
 
